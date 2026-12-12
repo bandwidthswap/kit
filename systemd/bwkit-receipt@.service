@@ -1,0 +1,16 @@
+[Unit]
+Description=bwkit: this hour's receipt on the payer's link "%i" (a second payer process: its own directory and configuration)
+After=network-online.target
+Wants=network-online.target
+
+[Service]
+Type=oneshot
+User=bwkit
+Group=bwkit
+# One payer process is one link: one hop, one meter (radio/PLAN.md, Section 7). A board that pays a second hop runs a
+# second process under the same key, with its state in /var/lib/bwkit-<link> and its configuration in
+# /etc/bwkit/<link>.json. phase0/halow.sh makes both; the first link's files and units are not touched.
+Environment=BWKIT_DIR=/var/lib/bwkit-%i
+Environment=BWKIT_CONFIG=/etc/bwkit/%i.json
+Environment=PYTHONUNBUFFERED=1
+ExecStart=/usr/local/bin/bwkit receipt

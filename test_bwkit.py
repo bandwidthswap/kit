@@ -1694,6 +1694,118 @@ class Prepay(unittest.TestCase):
             cli(["deposit", "bw-house", "1", "x"], hop_env(lab))
 
 
+class TwoLinks(unittest.TestCase):
+    """One payer, two links (radio/PLAN.md, Section 7): a second payer process on the same board, with its own directory,
+    meter and hop and the first process's key and peer list, buys from a second hop while the first link runs. The receipt
+    names its hop and the spec keys a window by payer, hop and time, so nothing of one link may reach the other: each window
+    settles under its own hop's announcement, against its own lock, and the hour's commitment holds both."""
+
+    def setUp(self):
+        lab = self.lab = Lab()
+        self.cabin_meter = os.path.join(lab.root, "cabin-meter.json")
+        self.cabin = bwkit.Node(os.path.join(lab.root, "cabin"),
+                                {"role": "hop", "name": "bw-cabin", "iface": "file:" + self.cabin_meter, "mint": lab.mint_url,
+                                 "link": {"price": 0.10, "margin": 0.05, "min_bytes": 65536, "patience_windows": 0,
+                                          "medium": "halow", "range_class": "building"}})
+        self.cabin.keygen()
+        self.cabin_srv = self.cabin.serve("127.0.0.1", 0, block=False)
+        cabin_url = "http://127.0.0.1:%d" % self.cabin_srv.server_address[1]
+        for n in (lab.mint, lab.hop, lab.payer, self.cabin):
+            n.peer_add("bw-cabin", self.cabin.nym)
+        self.cabin.peer_add("bw-house", lab.payer.nym)
+        # the second process: its own directory, with the payer's key and peer list copied in, as the install step does it
+        d2 = os.path.join(lab.root, "payer-cabin")
+        os.makedirs(d2)
+        for name in ("key.priv", "peers.json"):
+            shutil.copy(lab.payer.path(name), os.path.join(d2, name))
+        self.payer2_meter = os.path.join(lab.root, "payer-cabin-meter.json")
+        self.payer2 = bwkit.Node(d2, {"role": "payer", "name": "bw-house", "iface": "file:" + self.payer2_meter,
+                                      "hop_name": "bw-cabin", "hop_url": cabin_url, "mint": lab.mint_url})
+        orig_ack = self.cabin.ack
+        self.cabin.ack = lambda env, now=None: orig_ack(env, lab.hop_now)       # the cabin's clock is the lab's, as the hop's is
+        self.cabin_meters(0, 0)
+        self.payer2.sample(lab.t)
+        self.cabin.sample(lab.t)
+
+    def tearDown(self):
+        self.cabin_srv.shutdown()
+        self.cabin_srv.server_close()
+        self.lab.close()
+
+    def cabin_meters(self, payer_bytes, hop_bytes):
+        with open(self.payer2_meter, "w") as f:
+            json.dump({"rx": payer_bytes // 2, "tx": payer_bytes - payer_bytes // 2}, f)
+        with open(self.cabin_meter, "w") as f:
+            json.dump({"rx": hop_bytes - hop_bytes // 2, "tx": hop_bytes // 2}, f)
+
+    def hour(self, house, forest, house2, cabin):
+        """One hour on both links, cumulative totals: the first process's job, then the second's, at the same second."""
+        lab = self.lab
+        self.cabin_meters(house2, cabin)
+        with mock.patch("time.time", return_value=lab.t + 3600):
+            out1 = lab.hour(house, forest)
+            out2 = self.payer2.receipt_run(lab.t)
+        return out1, out2
+
+    def settlements(self):
+        return [e for e in self.lab.mint.ledger_lines() if e["kind"] == "settlement"]
+
+    def test_the_second_process_is_the_same_payer(self):
+        self.assertEqual(self.payer2.nym, self.lab.payer.nym)
+        self.assertNotEqual(self.payer2.dir, self.lab.payer.dir)
+
+    def test_both_links_settle_in_one_hour_each_under_its_own_terms(self):
+        lab = self.lab
+        rec, h = self.cabin.announce(now=lab.t)                     # the cabin's link: a 5% margin; the forest's is the pilot's 1%
+        self.hour(100_000_000, 103_000_000, 20_000_000, 20_600_000)  # a 3% gap on each link
+        both = self.settlements()
+        self.assertEqual(len(both), 2)
+        by_hop = {s["hop"]: s for s in both}
+        self.assertEqual(set(by_hop), {lab.hop.nym, self.cabin.nym})
+        forest, cabin = by_hop[lab.hop.nym], by_hop[self.cabin.nym]
+        self.assertEqual({s["payer"] for s in both}, {lab.payer.nym})
+        self.assertEqual((forest["t_first"], forest["t_last"]), (cabin["t_first"], cabin["t_last"]))      # the same hour
+        self.assertEqual((forest["status"], forest["link"], forest["margin"], forest["settled_bytes"]), ("disputed", None, 0.01, 100_000_000))
+        self.assertEqual((cabin["status"], cabin["link"], cabin["margin"], cabin["settled_bytes"]), ("settled", h, 0.05, 20_000_000))
+        self.assertEqual((forest["amount_usd"], cabin["amount_usd"]), (0.01, 0.002))
+        # the hour's commitment holds both, and its proof verifies
+        commits = [e for e in lab.mint.ledger_lines() if e["kind"] == "commitment"]
+        self.assertEqual(commits[-1]["count"], 2)
+        # each process keeps its own copies, and each hop its own
+        self.assertEqual([e["receipt"]["hop"] for e in lab.payer.read_lines("receipts.jsonl")], [lab.hop.nym])
+        self.assertEqual([e["receipt"]["hop"] for e in self.payer2.read_lines("receipts.jsonl")], [self.cabin.nym])
+        # the Mint's public report names both hops with a window each, and the payer once
+        rep = lab.mint.status_report(now=lab.t)
+        nodes = {n["name"]: n for n in rep["nodes"]}
+        self.assertEqual((nodes["bw-forest"]["windows"], nodes["bw-cabin"]["windows"], nodes["bw-house"]["windows"]), (1, 1, 2))
+        self.assertEqual([n["name"] for n in rep["nodes"]].count("bw-house"), 1)
+
+    def test_each_link_locks_its_own_window_from_the_one_balance(self):
+        lab = self.lab
+        lab.payer.config["prepay"] = {"enabled": True}
+        self.payer2.config["prepay"] = {"enabled": True}
+        lab.mint.config["steward_mint"] = lab.mint_url              # the deposit goes through the Mint's own server, as on a node
+        cli(["deposit", "bw-house", "0.05", "cash"], mint_env(lab))
+        out1, out2 = self.hour(100_000_000, 100_000_000, 20_000_000, 20_000_000)      # on credit: no lock was held for this hour
+        l1, l2 = out1["lock"], out2["lock"]
+        self.assertIsNotNone(l1, out1["lock_error"]); self.assertIsNotNone(l2, out2["lock_error"])
+        self.assertEqual((l1["payer"], l2["payer"]), (lab.payer.nym, lab.payer.nym))
+        self.assertEqual((l1["hop"], l2["hop"], l1["t_first"], l2["t_first"]), (lab.hop.nym, self.cabin.nym, lab.t, lab.t))
+        self.assertEqual((l1["amount"], l2["amount"]), (12500, 6250))               # 100 MB x 1.25; the 50 MB floor x 1.25 for the 20 MB link
+        self.assertEqual((out1["lock_hop"], out2["lock_hop"]), ("held", "held"))
+        self.assertEqual([s.get("lock") for s in self.settlements()], [None, None])      # this hour had no lock: both on credit
+        self.hour(200_000_000, 200_000_000, 40_000_000, 40_000_000)
+        by_hop = {s["hop"]: s for s in self.settlements()[-2:]}
+        forest, cabin = by_hop[lab.hop.nym], by_hop[self.cabin.nym]
+        self.assertEqual((forest["lock"], forest["debit"], forest["covered"]), (l1["id"], 10000, True))
+        self.assertEqual((cabin["lock"], cabin["debit"], cabin["covered"]), (l2["id"], 2000, True))
+        # one balance: both links' windows drew on it
+        with mock.patch("time.time", return_value=lab.t + 10):
+            rc, text = cli(["balance"], payer_env(lab))
+        self.assertEqual(rc, 0, text)
+        self.assertIn("deposits $0.050000", text); self.assertIn("drawn $0.012000", text)
+
+
 class SettleWindow(unittest.TestCase):
     """`bwkit settle --window`: one window resolved from a node's own copies alone, by the Mint's rule."""
 
