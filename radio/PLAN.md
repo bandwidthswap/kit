@@ -2,6 +2,10 @@
 
 Written Oct 19, 2026, against bwkit 0.5.0, whitepaper v0.6 Section 9 and the site's roadmap. Phase 1 is the offline-settlement test: receipts, acknowledgements and liveness move onto a low-rate radio channel, a radio link replaces the bench cable to the forest node, and the test is to cut the house's internet mid-window and show the window still settles. The radios are on the desk: three LILYGO T-Beam Supreme boards (915 MHz, SX1262, Meshtastic preloaded, GPS), antennas and cables; the Heltec Wi-Fi HaLow pair for the data plane; and two more Raspberry Pi 3 B boards, which this plan makes nodes. Section 6 asks whether this is the best we can do.
 
+## Status, Dec 11, 2026
+
+**Step 8's bench half is planned, not built: Section 7 below.** It is build item 3 of the site's `BUILD-ORDER.md`: a tunnel over the HaLow link's two fixed addresses, `bw-house` paying `bw-cabin` across it from a second payer process, and the cabin's first paid window. The plan waits on the owner's four choices (7.4); no node was changed for it. Seen the same day, when the owner pulled each Pi's power in turn to label the six: both HaLow ports came back by themselves (`bw-cabin`'s `halow` on `eth0` at once; on `bw-house` the dongle takes about 92 s to appear on USB, then `halow` on `eth1` at `10.78.0.2/24` with `rx-checksumming: off`), and 8 of 8 pings crossed the radio at 7 to 80 ms. That closes "a reboot of each Pi to see the wire come back by itself" in the Nov 23 status below.
+
 ## Status, Nov 23, 2026
 
 **The HaLow pair is bridged and carries data between `bw-house` and `bw-cabin`, in one building** (step 8, its bench half). The three next-door nodes moved to the house that week (the site's `CLAUDE.md`, State), so the AP on `bw-cabin`'s RJ45 and the STA on `bw-house`'s USB sit a room apart, on channel 37 at 1 MHz as left on Nov 2. Both were set to *Bridge* with the dongles' wizard at 18:45 and 18:55 CST (the AP's Ethernet upstream from *Router*; the STA's traffic mode, which the wizard showed as *Extender*). `bw-cabin`'s `halow-upstream` profile (`10.78.0.1/24`, shared, still autoconnect off) now leases to all three on the far side: the AP `10.78.0.249`, the STA `10.78.0.26`, `bw-house`'s `eth1` `10.78.0.37`. From `bw-house` to `bw-cabin`: 30 of 30 pings at 5 to 85 ms, 36 ms on average, `bw-cabin`'s `bwkit` answering on `10.78.0.1:8710`, a 56 KB file at 60 to 90 KB a second. Before the change the dongles' pages gave the link as 1.3 Mbps (STA) and 3.4 Mbps on average (AP). Since 19:20 CST the two Pi ports have fixed addresses under a profile `halow` on each (`bw-house` `eth1` `10.78.0.2/24`, `bw-cabin` `eth0` `10.78.0.1/24`, autoconnect), `bw-cabin` no longer leasing or routing on that port; `halow-upstream` stays, autoconnect off, to give the dongles addresses when their pages are wanted. The dongles went on bridging after their leases ran out (56 of 56 one-minute checks, 19:24 to 20:19 CST). Left of step 8: a reboot of each Pi to see the wire come back by itself, `wg0` over it as on the bench, `bw-house` metering it and the cabin's first window; each dongle's 2.4 GHz network, which is bridged onto the segment, given a passphrase of its own or switched off; then the same between the two houses, where on Nov 2 it did not associate at any width. **A rule for a HaLow node on a Pi 3 B, since Nov 25, 2026:** the kernel checks every packet the HaLow port receives (`nmcli connection modify halow ethtool.feature-rx off`, then bring the profile up). The port and the onboard Ethernet share the board's one USB bus, and while the Ethernet is busy a packet received on the port can be damaged after the adapter has passed it; about one file in ten taken in on `bw-house`'s `eth1` and sent on arrived wrong until the kernel did the check, and none since (the counts are in the kit's `PUNCH-LIST.md`, Kit fixes). It is set on `bw-house`. `bw-cabin`'s dongle is on its Ethernet port and its uplink is Wi-Fi, off the bus, so it has not needed it.
@@ -98,3 +102,59 @@ The hop's clock rule is five seconds. With the house's internet cut, `bw-house` 
 - **Why the house as the Mint's gateway?** A fourth radio on `bw-mint` would be cleaner and costs one more board and one more airtime share; the LAN is up whenever the house's power is, and the gateway is one function in the same sidecar. If `bw-mint` moves out of the house, it gets a radio.
 - **What this does not do.** Announcements and purchases over LoRa (the hop's link terms, the payer's offers) stay on IP for Phase 1; the window is settled by the receipt and the acknowledgement alone, under terms announced before the outage. The status report never goes by radio: it is 15 KB. Both are Phase 2's.
 - **The Meshtastic dependency.** The firmware and its Python API are what make three boards a working mesh in an evening; the price is their packet size, their airtime scheduling and their update cadence. The wire format assumes nothing of Meshtastic but "237 bytes, delivered or not", so a plain SX1262 driver could carry it later.
+
+## 7. Step 8 on the bench: the plan (Dec 11, 2026; proposed, not yet approved)
+
+Written Dec 11, 2026, from the `todd` account of the `isiah` Mac, against bwkit 0.5.1 (kit 1c766ba), the white paper v0.6 and `spec/PROTOCOL.md`. It is build item 3 of the site's `BUILD-ORDER.md`: *a tunnel over the link's two fixed addresses, `bw-house` metering it, and `bw-cabin`'s first paid window; done when a window between the house and the cabin settles on the Mint with the bytes having crossed the radio.*
+
+**Nothing here is built and no node was changed for it.** The owner asked for the plan and has not yet answered its four choices (7.4). The session that takes it up puts the choices to the owner first, then claims the item in `BUILD-ORDER.md` (*holds the nodes*), then starts at 7.2.
+
+### 7.1 What the nodes showed that day (read, nothing changed)
+
+- **A payer is one link.** `bw-house`'s `/etc/bwkit/config.json` names one hop and one meter: `iface` `tailscale0`, `hop_name` `bw-neighbor`, `hop_url` its tailnet address, `prepay.enabled`. A second paid link from the same board is therefore a second payer process with its own directory and its own configuration. bwkit reads both from `BWKIT_DIR` and `BWKIT_CONFIG` (`mints/PLAN.md` says the same of the second bench's payer); it has not been run that way on a node, and the kit has no units and no install step for it.
+- **`bw-house`'s `wg0` is the bench tunnel to `bw-forest`** (`10.77.0.1/30`, UDP 51820, still handshaking). The new tunnel takes another name and another port.
+- **`bw-cabin` is a hop that meters `tailscale0`**, with its Mint at the Mint's tailnet address and this link in its configuration: price 0.1, margin 0.01, `min_bytes` 65536, patience 0, medium `wire`, range class `room`. It has no `wireguard-tools` and no `/etc/wireguard`. The feed lists it as a peer with no receipts, so the Mint already knows it.
+- **The HaLow segment is up by itself** after a power cut at each end (the status line at the top): `bw-house` `eth1` `10.78.0.2/24`, `bw-cabin` `eth0` `10.78.0.1/24`.
+
+### 7.2 The steps, each with its check
+
+1. **Claim the item** in the site's `BUILD-ORDER.md`, *holds the nodes*, in a commit of its own. It does not hold `bwkit.py` unless step 2's test finds something.
+2. **The kit, on the Mac, before any node.**
+   - A tunnel step (a `halow` step in `phase0/provision.sh`, or a `phase0/halow.sh`): `wg1` on both, the keys made on each node and never leaving it, `wireguard-tools` installed on `bw-cabin`. Proposed addresses: `bw-house` `10.79.0.1/30`, `bw-cabin` `10.79.0.2/30`, UDP 51821, each end's endpoint the other's HaLow address (`10.78.0.1`, `10.78.0.2`).
+   - Units for a second payer instance: `bwkit-receipt@.service` and `.timer`, with `BWKIT_DIR=/var/lib/bwkit-%i` and `BWKIT_CONFIG=/etc/bwkit/%i.json`, after `wg-quick@wg1`; and an install step that makes the directory for user `bwkit` with the payer's key and peer list (choice 1).
+   - The cabin link's hourly purchase, at forty past, clear of the neighbor's at twenty past: `bw-house` fetches a 20 MB file from `bw-cabin` through the tunnel and logs a `purchase:` line as `bwkit-fetch` does (choice 2). On `bw-cabin`, a small unit that serves that one file on the tunnel address only.
+   - A test in `test_bwkit.py`: two payer directories under one key, each with its own hop, settle at one Mint in the same hour, each window under its own announcement and its own lock. Whether the suite already covers this was not checked.
+   - *Check:* the kit's whole suite passes and `sh -n` passes on each script. If the test needs a change in `bwkit.py`, that is a finding for the owner before it is built.
+3. **The tunnel, on the two nodes.** *Check:* `wg show wg1` has a handshake at both ends; 30 pings through `10.79.0.x`; it comes back after `systemctl restart wg-quick@wg1`.
+4. **Measure before pricing.** Ten unpaid 20 MB transfers through the tunnel, reading `/sys/class/net/wg1/statistics` at both ends before and after each. Not while the neighbor's purchase runs (twenty past to about twenty-five to): `bw-house`'s two ports share one USB bus. *Check:* the ten differences are written into `PUNCH-LIST.md`, and a margin is proposed to the owner from them (choice 4).
+5. **`bw-cabin`.** Its configuration backed up beside itself, `iface` to `wg1`, the link's `medium` to `halow`, `range_class` to `building`, the margin from step 4, prepayment said in the announcement (choice 3) with `require_lock` off; restart `bwkit`, then `bwkit announce`. *Check:* the Mint lists the new announcement and `bw-cabin`'s `/status` shows it.
+6. **`bw-house`'s second process.** `/etc/bwkit/cabin.json`: role `payer`, name `bw-house`, `iface` `wg1`, `hop_name` `bw-cabin`, `hop_url` `http://10.79.0.2:8710`, the Mint as in the first configuration, `prepay.enabled`, no `radio` block. Take the baseline, then enable `bwkit-receipt@cabin.timer` and the purchase's timer. **`bw-house`'s own `config.json` and its units are not edited**, so the live neighbor link is not touched. *Check:* `bwkit lock --print` under the second directory shows what it would lock.
+7. **The first window.** At the hour the lock for (`bw-house`, `bw-cabin`) is countersigned and held; at forty past the purchase crosses the radio; at the next hour the receipt and the cabin's acknowledgement go through the tunnel and the Mint settles. *Check:* `bwkit ledger` on `bw-mint` shows the window settled with both counts inside the margin, the hour's commitment counts two settlements, and the neighbor link's window of the same hour settled as it does every hour.
+8. **Write it up** here, in `PUNCH-LIST.md` and in the site's handoff; item 3 moves to *Done* with the date and the commits. Ask the owner once before committing and pushing.
+
+A change goes onto a node after the hour's receipt has settled and its lock is held, and not while a purchase runs (the site's `CLAUDE.md`, *A rollout's minute*). **To undo:** disable `bwkit-receipt@cabin.timer` and the purchase's timer on `bw-house`, `wg-quick down wg1` on both, and put `bw-cabin`'s configuration back from its copy.
+
+### 7.3 How it fits the paper and the spec
+
+- **What is counted** (paper, Section 3.6): the bytes that cross the metered interface at each end. Both ends meter `wg1`, so they count the same packets; the tunnel's own headers and the radio's retransmissions are the hop's cost and are in its price.
+- **Damage reads as loss** (Section 3.4, and item 2 of the build order): since Nov 25 the kernel drops a damaged packet on `bw-house`'s HaLow port before it is counted, so on this link damage falls inside the margin.
+- **The margin is the link's own** (Appendix A.1; spec, Section 7), set from the loss the path normally has: step 4 measures it before step 5 announces it.
+- **The payer locks before the bytes move** (Section 3.6; spec, Section 16): choice 3.
+- No protocol change and, as the plan stands, no change to `bwkit.py`: units, a tunnel and two configurations. The paper is silent on one payer buying from two relays at once from one board; its receipts name the hop, and the spec keys a window by payer, hop and time, so the two links do not meet.
+
+### 7.4 The owner's four choices
+
+| Choice | Recommended | The other way |
+|---|---|---|
+| 1. Who the payer is | `bw-house`'s own identity in the second process: one balance pays both hops | a new payer identity, which needs a new peer on three nodes and its own deposit |
+| 2. What the house buys | 20 MB an hour from a file on `bw-cabin`, about four to six minutes at the link's 60 to 90 KB a second | internet traffic routed out through the cabin's Wi-Fi, as the neighbor link does |
+| 3. Prepayment | a lock on every window from the first, the cabin not yet requiring one | the first windows on credit |
+| 4. The margin | the figure step 4 measures, brought to the owner before it is announced | start at the neighbor link's 3% |
+
+### 7.5 Not verified, and what it costs
+
+- **One payer identity with two hops in the Mint's report and on the public page.** The page's Lab status draws one paid hop, the one with the newest receipt; with two receipts in the same second `bw-cabin` may draw as an idle card until `index.html` is changed. Look after the first window.
+- **Whether `bw-cabin`'s peer list holds `bw-house`.**
+- **The radio sidecar on `bw-house` sweeps the first directory's outbox only**, so the cabin link's receipts go by IP through the tunnel and not by LoRa. That is enough for this item; the unplug test (item 4) is the neighbor link's.
+- **The balance is shared.** The cabin link draws about $0.002 a window for 20 MB, and each of its windows locks at least $0.00625 (the 50 MB floor at headroom 1.25) beside the neighbor link's lock; a balance that cannot cover both stops the one whose hop requires a lock.
+- **Power.** `bw-house` and `bw-cabin` both read `0x50000` from `vcgencmd get_throttled` on their Dec 11 boots.
