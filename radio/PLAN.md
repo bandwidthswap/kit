@@ -4,7 +4,7 @@ Written Oct 19, 2026, against bwkit 0.5.0, whitepaper v0.6 Section 9 and the sit
 
 ## Status, Dec 11, 2026
 
-**Step 8's bench half is planned, not built: Section 7 below.** It is build item 3 of the site's `BUILD-ORDER.md`: a tunnel over the HaLow link's two fixed addresses, `bw-house` paying `bw-cabin` across it from a second payer process, and the cabin's first paid window. The plan waits on the owner's four choices (7.4); no node was changed for it. Seen the same day, when the owner pulled each Pi's power in turn to label the six: both HaLow ports came back by themselves (`bw-cabin`'s `halow` on `eth0` at once; on `bw-house` the dongle takes about 92 s to appear on USB, then `halow` on `eth1` at `10.78.0.2/24` with `rx-checksumming: off`), and 8 of 8 pings crossed the radio at 7 to 80 ms. That closes "a reboot of each Pi to see the wire come back by itself" in the Nov 23 status below.
+**Step 8's bench half is planned and approved, and being built: Section 7 below.** It is build item 3 of the site's `BUILD-ORDER.md`: a tunnel over the HaLow link's two fixed addresses, `bw-house` paying `bw-cabin` across it from a second payer process, and the cabin's first paid window. The owner approved it that evening with the four recommended choices (7.4); its 7.2 says which steps are done. Seen the same day, when the owner pulled each Pi's power in turn to label the six: both HaLow ports came back by themselves (`bw-cabin`'s `halow` on `eth0` at once; on `bw-house` the dongle takes about 92 s to appear on USB, then `halow` on `eth1` at `10.78.0.2/24` with `rx-checksumming: off`), and 8 of 8 pings crossed the radio at 7 to 80 ms. That closes "a reboot of each Pi to see the wire come back by itself" in the Nov 23 status below.
 
 ## Status, Nov 23, 2026
 
@@ -103,11 +103,11 @@ The hop's clock rule is five seconds. With the house's internet cut, `bw-house` 
 - **What this does not do.** Announcements and purchases over LoRa (the hop's link terms, the payer's offers) stay on IP for Phase 1; the window is settled by the receipt and the acknowledgement alone, under terms announced before the outage. The status report never goes by radio: it is 15 KB. Both are Phase 2's.
 - **The Meshtastic dependency.** The firmware and its Python API are what make three boards a working mesh in an evening; the price is their packet size, their airtime scheduling and their update cadence. The wire format assumes nothing of Meshtastic but "237 bytes, delivered or not", so a plain SX1262 driver could carry it later.
 
-## 7. Step 8 on the bench: the plan (Dec 11, 2026; proposed, not yet approved)
+## 7. Step 8 on the bench: the plan (Dec 11, 2026; approved by the owner that evening)
 
 Written Dec 11, 2026, from the `todd` account of the `isiah` Mac, against bwkit 0.5.1 (kit 1c766ba), the white paper v0.6 and `spec/PROTOCOL.md`. It is build item 3 of the site's `BUILD-ORDER.md`: *a tunnel over the link's two fixed addresses, `bw-house` metering it, and `bw-cabin`'s first paid window; done when a window between the house and the cabin settles on the Mint with the bytes having crossed the radio.*
 
-**Nothing here is built and no node was changed for it.** The owner asked for the plan and has not yet answered its four choices (7.4). The session that takes it up puts the choices to the owner first, then claims the item in `BUILD-ORDER.md` (*holds the nodes*), then starts at 7.2.
+**The owner approved it on Dec 11, 2026, about 21:00 CST, with the four recommended choices of 7.4.** Session `halow` claimed the item in the site's `BUILD-ORDER.md` that evening (*holds the nodes*). Each step of 7.2 says *done* with its date once it is; a step without that is not built, and no node is changed without asking the owner again.
 
 ### 7.1 What the nodes showed that day (read, nothing changed)
 
@@ -118,7 +118,7 @@ Written Dec 11, 2026, from the `todd` account of the `isiah` Mac, against bwkit 
 
 ### 7.2 The steps, each with its check
 
-1. **Claim the item** in the site's `BUILD-ORDER.md`, *holds the nodes*, in a commit of its own. It does not hold `bwkit.py` unless step 2's test finds something.
+1. **Claim the item** in the site's `BUILD-ORDER.md`, *holds the nodes*, in a commit of its own. *Done Dec 11, 2026.* It does not hold `bwkit.py` unless step 2's test finds something.
 2. **The kit, on the Mac, before any node.**
    - A tunnel step (a `halow` step in `phase0/provision.sh`, or a `phase0/halow.sh`): `wg1` on both, the keys made on each node and never leaving it, `wireguard-tools` installed on `bw-cabin`. Proposed addresses: `bw-house` `10.79.0.1/30`, `bw-cabin` `10.79.0.2/30`, UDP 51821, each end's endpoint the other's HaLow address (`10.78.0.1`, `10.78.0.2`).
    - Units for a second payer instance: `bwkit-receipt@.service` and `.timer`, with `BWKIT_DIR=/var/lib/bwkit-%i` and `BWKIT_CONFIG=/etc/bwkit/%i.json`, after `wg-quick@wg1`; and an install step that makes the directory for user `bwkit` with the payer's key and peer list (choice 1).
@@ -142,7 +142,7 @@ A change goes onto a node after the hour's receipt has settled and its lock is h
 - **The payer locks before the bytes move** (Section 3.6; spec, Section 16): choice 3.
 - No protocol change and, as the plan stands, no change to `bwkit.py`: units, a tunnel and two configurations. The paper is silent on one payer buying from two relays at once from one board; its receipts name the hop, and the spec keys a window by payer, hop and time, so the two links do not meet.
 
-### 7.4 The owner's four choices
+### 7.4 The owner's four choices (all four taken as recommended, Dec 11, 2026)
 
 | Choice | Recommended | The other way |
 |---|---|---|
